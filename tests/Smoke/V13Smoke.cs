@@ -90,6 +90,6 @@ internal static class V13Smoke
         var exportedRead = V8iImporter.Read(exported);
         bool newlineRejected = false;
         try { var badDoc = V8iDocument.Parse(File.ReadAllBytes(bracketPersonal)); var badRecs = badDoc.Records; badRecs["base-cc-acc"].Name = "Bad\nName"; badDoc.Render(badRecs); } catch (InvalidDataException) { newlineRejected = true; }
-        check(importedCount == 2 && reread.Groups.Single().Path == "[CC]" && reread.Entries.Any(e => e.Name == "[CC] Бухгалтерия" && e.Group == "[CC]") && reread.Entries.Any(e => e.Name == "[NBS] ЗУП ") && exportedRead.Entries.Count == 2 && newlineRejected, "Names and groups with square brackets and trailing spaces import, save to official list and export cleanly while newlines remain rejected");
+        check(importedCount == 2 && reread.Groups.Single().Path == "[CC]" && reread.Entries.Any(e => e.Name == "[CC] Бухгалтерия" && e.Group == "[CC]") && reread.Entries.Any(e => e.Name == "[NBS] ЗУП ") && exportedRead.Entries.Count == 2 && CatalogReconciler.Prepare(bracketCatalog, exported, allowSourceWrite: true).Rows.Count == 0 && newlineRejected, "Names and groups with square brackets and trailing spaces import, save to official list and export cleanly while newlines remain rejected");
     }
 }
