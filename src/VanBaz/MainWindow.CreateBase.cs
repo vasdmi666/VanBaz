@@ -66,7 +66,7 @@ public partial class MainWindow
         form.ActionButton("Показать команду создания", () => FormDialog.ShowText(form, "Команда создания", LaunchService.Preview(BaseCreation.Build(ReadCreationEntry(form), form.Value("template"), form.Value("locale"), "create.log", "create.result", platforms, ReadServerCreation(form), platformInventory.Starter))));
         form.Validate = () =>
         {
-            if (form.Value("name").Length == 0 || form.Value("name").IndexOfAny(new[] { '\r', '\n', ']' }) >= 0) return form.SetError("Укажите корректное наименование.");
+            if (!V8iImporter.IsValidName(form.Value("name"))) return form.SetError("Укажите корректное наименование.");
             BaseCreation.Build(ReadCreationEntry(form), form.Value("template"), form.Value("locale"), "preview.log", "preview.result", platforms, ReadServerCreation(form), platformInventory.Starter); return true;
         };
         return form;

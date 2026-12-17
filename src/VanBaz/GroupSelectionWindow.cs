@@ -56,7 +56,7 @@ public sealed class GroupSelectionWindow : Window
         void Refresh()
         {
             SelectButton.IsEnabled = Valid(SelectedGroup);
-            status.Text = !SelectButton.IsEnabled ? "В пути не должно быть пустых частей, перевода строки или знака ]."
+            status.Text = !SelectButton.IsEnabled ? "В пути не должно быть пустых частей или перевода строки."
                 : SelectedGroup.Length == 0 ? "Выбран корень списка."
                 : nodes.ContainsKey(SelectedGroup) ? "Выбрана группа: " + SelectedGroup
                 : "Будет использован новый путь группы. Вложенные группы разделяются знаком /.";
@@ -64,5 +64,5 @@ public sealed class GroupSelectionWindow : Window
     }
 
     private static string Normalize(string value) => value.Trim().Replace('\\', '/').Trim('/');
-    private static bool Valid(string value) => value.Length == 0 || value.IndexOfAny(new[] { '\r', '\n', ']' }) < 0 && value.Split('/').All(p => !string.IsNullOrWhiteSpace(p));
+    private static bool Valid(string value) => value.Length == 0 || V8iImporter.IsValidGroupPath(value);
 }

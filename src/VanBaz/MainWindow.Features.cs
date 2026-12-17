@@ -99,14 +99,14 @@ public partial class MainWindow
         var form = new FormDialog(title, 550, 310) { Owner = this }; form.Section("Группа");
         form.Text("name", "Наименование", name); form.Choice("parent", "Каталог списка", parent, new[] { "" }.Concat(catalog.Groups.Select(g => g.Path)).Distinct().Order(), true);
         form.Note("Пустой каталог — корень списка информационных баз.");
-        form.Validate = () => form.Value("name").Length > 0 && form.Value("name").IndexOfAny(new[] { '/', '\\', '\r', '\n', ']' }) < 0 && ValidGroup(GroupPath(form)) || form.SetError("Введите имя группы без разделителей пути.");
+        form.Validate = () => V8iImporter.IsValidGroupSegment(form.Value("name")) && ValidGroup(GroupPath(form)) || form.SetError("Введите имя группы без разделителей пути.");
         return form;
     }
     private static string GroupPath(FormDialog form) => (form.Value("parent").Trim('/', '\\').Replace('\\', '/') + "/" + form.Value("name")).Trim('/');
 
     private static bool ValidGroup(string path)
     {
-        if (path.Length > 0 && !path.Contains("//") && path.IndexOfAny(new[] { '\r', '\n', ']' }) < 0) return true;
+        if (V8iImporter.IsValidGroupPath(path)) return true;
         MessageBox.Show("Укажите имя группы; вложенные группы разделяются знаком /."); return false;
     }
     private void RenameGroup_Click(object sender, RoutedEventArgs e)

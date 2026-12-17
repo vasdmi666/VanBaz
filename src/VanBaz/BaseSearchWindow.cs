@@ -139,7 +139,7 @@ public sealed class BaseSearchWindow : Window
         var selected = Results.Where(r => r.Selected && !r.Registered).ToList();
         if (selected.Count == 0) { status.Text = "Отметьте новые базы."; return; }
         Entries = selected.Select(r => new BaseEntry { Name = prefix.Text + r.Name + (dateName.IsChecked == true ? " " + r.Modified.ToString("dd.MM.yyyy") : ""), Location = r.Folder, Group = group.Text.Trim().Replace('\\', '/').Trim('/'), Version = PlatformSelector.Normalize(version.Text) }).ToList();
-        if (Entries.Any(b => string.IsNullOrWhiteSpace(b.Name) || b.Name.IndexOfAny(new[] { '\r', '\n', ']' }) >= 0 || b.Group.IndexOfAny(new[] { '\r', '\n', ']' }) >= 0)) { status.Text = "Проверьте наименования и группу."; return; }
+        if (Entries.Any(b => !V8iImporter.IsValidName(b.Name) || (b.Group.Length > 0 && !V8iImporter.IsValidGroupPath(b.Group)))) { status.Text = "Проверьте наименования и группу."; return; }
         DialogResult = true;
     }
 }

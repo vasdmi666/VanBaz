@@ -17,9 +17,15 @@ public static class V8iImporter
         foreach (var g in result.Groups) g.ListSources.Add(path);
         return result;
     }
-    public static string ReadText(string path)
+    public static bool IsValidName(string? name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(new[] { '\r', '\n', '\0' }) < 0;
+    public static bool IsValidGroupSegment(string? name) => IsValidName(name) && name!.IndexOfAny(new[] { '/', '\\' }) < 0;
+    public static bool IsValidGroupPath(string? path) => !string.IsNullOrEmpty(path) && path.IndexOfAny(new[] { '\r', '\n', '\0' }) < 0 && path.Split('/').All(IsValidGroupSegment);
+    public static bool IsValidFieldKey(string? key) => !string.IsNullOrWhiteSpace(key) && key.IndexOfAny(new[] { '\r', '\n', '=', '\0' }) < 0 && key.TrimStart()[0] is not ('[' or ';' or '#');
+    public static bool IsValidFieldValue(string? value) => value != null && value.IndexOfAny(new[] { '\r', '\n', '\0' }) < 0;
+
+    public static string ReadText(string path) => DecodeText(File.ReadAllBytes(path));
+    public static string DecodeText(byte[] bytes)
     {
-        var bytes = File.ReadAllBytes(path);
         string text;
         if (bytes.Length >= 2 && bytes[0] == 255 && bytes[1] == 254) text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
         else if (bytes.Length >= 2 && bytes[0] == 254 && bytes[1] == 255) text = Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
@@ -69,10 +75,10 @@ public static class V8iImporter
                 Client = fields.GetValueOrDefault("App", "Auto") switch { "ThinClient" => "Тонкий клиент", "ThickClient" => "Толстый клиент", _ => "Авто" }
             });
         }
-        foreach (var raw in text.Split('\n'))
+        foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
             string line = raw.Trim();
-            if (line.StartsWith('[') && line.EndsWith(']')) { Flush(); name = line[1..^1]; fields.Clear(); }
+            if (line.StartsWith('[') && line.EndsWith(']') && line.Length >= 2) { Flush(); name = line[1..^1]; fields.Clear(); }
             else if (name != null && !line.StartsWith(';') && !line.StartsWith('#'))
             {
                 int equal = line.IndexOf('=');
@@ -96,7 +102,7 @@ public static class V8iImporter
     public static int Merge(Catalog catalog, ImportResult result)
     {
         foreach (var group in result.Groups)
-            if (catalog.Groups.FirstOrDefault(g => g.Path.Equals(group.Path, StringComparison.OrdinalIgnoreCase)) is { } existing)
+            if (catalog.Groups.FirstOrDefault(g => g.Id.Equals(group.Id, StringComparison.OrdinalIgnoreCase) || g.Path.Equals(group.Path, StringComparison.OrdinalIgnoreCase)) is { } existing)
                 existing.ListSources = existing.ListSources.Concat(group.ListSources).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             else catalog.Groups.Add(group);
         return Merge(catalog, result.Entries);
@@ -112,11 +118,11 @@ public static class V8iImporter
         var text = new StringBuilder();
         void Section(string name, Dictionary<string, string> fields)
         {
-            if (name.IndexOfAny(new[] { '\r', '\n', ']' }) >= 0) throw new InvalidDataException("Имя базы или группы содержит недопустимые для .v8i символы.");
+            if (!IsValidName(name)) throw new InvalidDataException("Имя базы или группы содержит недопустимые для .v8i символы.");
             text.AppendLine("[" + name + "]");
             foreach (var pair in fields)
             {
-                if (pair.Value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0) throw new InvalidDataException("Многострочное значение нельзя записать в .v8i.");
+                if (!IsValidFieldKey(pair.Key) || !IsValidFieldValue(pair.Value)) throw new InvalidDataException("Многострочное значение нельзя записать в .v8i.");
                 text.AppendLine(pair.Key + "=" + pair.Value);
             }
             text.AppendLine();

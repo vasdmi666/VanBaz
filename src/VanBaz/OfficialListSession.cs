@@ -67,12 +67,7 @@ public sealed class OfficialListSession
         session.effective = session.Combine(ReadDocument(session.UserList).Records);
         return session;
     }
-    private static string Decode(byte[] bytes)
-    {
-        using var stream = new MemoryStream(bytes);
-        using var reader = new StreamReader(stream, new UTF8Encoding(false, true), true);
-        return reader.ReadToEnd();
-    }
+    private static string Decode(byte[] bytes) => V8iImporter.DecodeText(bytes);
     private static byte[]? ReadOptional(string path, int maximum = 16 * 1024 * 1024)
     {
         CacheService.EnsureOrdinaryPath(path);

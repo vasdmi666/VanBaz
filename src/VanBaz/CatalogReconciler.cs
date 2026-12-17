@@ -79,30 +79,31 @@ internal sealed class V8iDocument
         if (bytes.Length > 16 * 1024 * 1024) throw new InvalidDataException("Список превышает 16 МБ.");
         var d = new V8iDocument { Bytes = bytes };
         int offset = 0;
-        if (bytes.AsSpan().StartsWith(new byte[] { 255, 254 })) { d.Encoding = new UnicodeEncoding(false, true, true); offset = 2; }
-        else if (bytes.AsSpan().StartsWith(new byte[] { 254, 255 })) { d.Encoding = new UnicodeEncoding(true, true, true); offset = 2; }
-        else if (bytes.AsSpan().StartsWith(new byte[] { 239, 187, 191 })) { d.Encoding = new UTF8Encoding(true, true); offset = 3; }
+        if (bytes.Length == 0) { d.Encoding = new UTF8Encoding(true, true); d.Bom = true; }
+        else if (bytes.AsSpan().StartsWith(new byte[] { 255, 254 })) { d.Encoding = new UnicodeEncoding(false, true, true); offset = 2; d.Bom = true; }
+        else if (bytes.AsSpan().StartsWith(new byte[] { 254, 255 })) { d.Encoding = new UnicodeEncoding(true, true, true); offset = 2; d.Bom = true; }
+        else if (bytes.AsSpan().StartsWith(new byte[] { 239, 187, 191 })) { d.Encoding = new UTF8Encoding(true, true); offset = 3; d.Bom = true; }
         else
         {
             try { new UTF8Encoding(false, true).GetString(bytes); d.Encoding = new UTF8Encoding(false, true); }
             catch (DecoderFallbackException) { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); d.Encoding = Encoding.GetEncoding(1251, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback); }
         }
-        d.Bom = offset > 0;
         string text = d.Encoding.GetString(bytes, offset, bytes.Length - offset);
         if (text.Contains('\0')) throw new InvalidDataException("Повреждённый список: нулевые символы.");
-        d.Newline = text.Contains("\r\n") ? "\r\n" : "\n";
+        d.Newline = text.Length == 0 || text.Contains("\r\n") ? "\r\n" : "\n";
         Section? section = null;
-        foreach (var raw in text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
-        {
-            string line = raw.Trim();
-            if (line.StartsWith('['))
+        if (text.Length > 0)
+            foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n').Split('\n'))
             {
-                if (!line.EndsWith(']') || line.Length < 3) throw new InvalidDataException("Повреждён заголовок .v8i: " + line);
-                section = new() { Name = line[1..^1] }; d.Sections.Add(section);
+                string line = raw.Trim();
+                if (line.StartsWith('['))
+                {
+                    if (!line.EndsWith(']') || line.Length < 3) throw new InvalidDataException("Повреждён заголовок .v8i: " + line);
+                    section = new() { Name = line[1..^1] }; d.Sections.Add(section);
+                }
+                else if (section == null) d.Prefix.Add(raw);
+                else section.Lines.Add(raw);
             }
-            else if (section == null) d.Prefix.Add(raw);
-            else section.Lines.Add(raw);
-        }
         var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in d.Sections)
         {
@@ -128,7 +129,7 @@ internal sealed class V8iDocument
     public byte[] Render(Dictionary<string, V8iRecord> target, bool preserveImplicitOrdering = true)
     {
         foreach (var record in target.Values)
-            if (string.IsNullOrWhiteSpace(record.Name) || record.Name.IndexOfAny(new[] { '\r', '\n', ']', '\0' }) >= 0 || record.Fields.Any(p => p.Key.IndexOfAny(new[] { '\r', '\n', '=', '\0' }) >= 0 || p.Value.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0))
+            if (!V8iImporter.IsValidName(record.Name) || record.Fields.Any(p => !V8iImporter.IsValidFieldKey(p.Key) || !V8iImporter.IsValidFieldValue(p.Value)))
                 throw new InvalidDataException("Имя или поле записи содержит недопустимые символы .v8i.");
         var lines = new List<string>(Prefix); var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var s in Sections)
@@ -147,9 +148,23 @@ internal sealed class V8iDocument
             }
             foreach (var pair in record.Fields.Where(x => !keys.Contains(x.Key))) lines.Add(pair.Key + "=" + pair.Value);
         }
-        foreach (var record in target.Values.Where(x => !emitted.Contains(x.Id))) { lines.Add(""); lines.Add("[" + record.Name + "]"); lines.AddRange(record.Fields.Select(x => x.Key + "=" + x.Value)); }
-        byte[] body = Encoding.GetBytes(string.Join(Newline, lines) + Newline);
-        return Bom ? Encoding.GetPreamble().Concat(body).ToArray() : body;
+        foreach (var record in target.Values.Where(x => !emitted.Contains(x.Id)))
+        {
+            if (lines.Count > 0 && lines[^1].Length > 0) lines.Add("");
+            lines.Add("[" + record.Name + "]");
+            lines.AddRange(record.Fields.Select(x => x.Key + "=" + x.Value));
+        }
+        string rendered = lines.Count == 0 ? "" : string.Join(Newline, lines) + Newline;
+        try
+        {
+            byte[] body = Encoding.GetBytes(rendered);
+            return Bom ? Encoding.GetPreamble().Concat(body).ToArray() : body;
+        }
+        catch (EncoderFallbackException)
+        {
+            var utf8 = new UTF8Encoding(true, true);
+            return utf8.GetPreamble().Concat(utf8.GetBytes(rendered)).ToArray();
+        }
     }
 }
 

@@ -53,7 +53,7 @@ public static class ExternalListRelocation
         string FullGroup(V8iRecord record) => (Folder(record) + "/" + record.Name).Trim('/');
         var knownGroups = records.Values.Select(r => r.IsGroup ? FullGroup(r) : Folder(r)).Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var renamedGroups = knownGroups.ToDictionary(p => p, p => groups ? string.Join('/', p.Split('/').Select(convert)) : p, StringComparer.OrdinalIgnoreCase);
-        bool ValidName(string name) => !string.IsNullOrWhiteSpace(name) && name.IndexOfAny(new[] { '/', '\\', '\r', '\n', ']', '\0' }) < 0;
+        bool ValidName(string name) => V8iImporter.IsValidGroupSegment(name);
         if (renamedGroups.Values.Any(p => p.Split('/').Any(part => !ValidName(part))) || renamedGroups.Values.Distinct(StringComparer.OrdinalIgnoreCase).Count() != renamedGroups.Count)
             throw new InvalidDataException("Правило создаёт недопустимые или совпадающие пути групп.");
         var changes = new List<BasePathChange>();
@@ -61,7 +61,7 @@ public static class ExternalListRelocation
         {
             string oldName = record.Name, oldFolder = Folder(record);
             string name = record.IsGroup ? groups ? convert(oldName) : oldName : bases ? convert(oldName) : oldName;
-            if (record.IsGroup ? !ValidName(name) : string.IsNullOrWhiteSpace(name) || name.IndexOfAny(new[] { '\r', '\n', ']', '\0' }) >= 0)
+            if (record.IsGroup ? !ValidName(name) : !V8iImporter.IsValidName(name))
                 throw new InvalidDataException("Правило создаёт недопустимое наименование: " + oldName);
             string folder = groups && oldFolder.Length > 0 ? string.Join('/', oldFolder.Split('/').Select(convert)) : oldFolder;
             if (name == oldName && folder == oldFolder) continue;

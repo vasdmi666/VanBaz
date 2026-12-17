@@ -76,5 +76,20 @@ internal static class V13Smoke
         check(V8iImporter.Read(fresh).Entries.Single().Name == "First", "First registration creates a missing native list atomically");
         var orphan = Base("orphan", "Removed corporate") + "External=1\n"; File.WriteAllText(fresh, orphan);
         check(OfficialListSession.Load(fresh, Array.Empty<string>()).Refresh(new()).Bases.Count == 0, "Orphan External overlay does not resurrect a removed corporate registration");
+        string bracketDir = Path.Combine(root, "brackets"); Directory.CreateDirectory(bracketDir);
+        string bracketPersonal = Path.Combine(bracketDir, "ibases.v8i"), bracketSource = Path.Combine(bracketDir, "Default.v8i");
+        File.WriteAllText(bracketSource, "[[CC]]\r\nID=grp-cc\r\nOrderInList=-1\r\nFolder=/\r\nOrderInTree=512\r\nExternal=1\r\n\r\n[[CC] Бухгалтерия]\r\nConnect=Srvr=\"10.10.11.4\";Ref=\"prod_CC_accounting\";\r\nID=base-cc-acc\r\nOrderInList=0\r\nFolder=/[CC]\r\nOrderInTree=256\r\nExternal=1\r\nApp=Auto\r\nWA=1\r\nVersion=8.3\r\n\r\n[[NBS] ЗУП ]\r\nConnect=Srvr=\"10.10.11.4\";Ref=\"prod_NBS_HRM\";\r\nID=base-nbs-hrm\r\nOrderInList=0.00000000475762137608575\r\nFolder=/\r\nOrderInTree=426.666666666667\r\nExternal=0\r\nApp=Auto\r\nWA=1\r\nVersion=8.3\r\nDefaultApp=ThickClient\r\n", new UTF8Encoding(true));
+        var bracketSession = OfficialListSession.Load(bracketPersonal, Array.Empty<string>());
+        var bracketStore = new CatalogStore(Path.Combine(bracketDir, "data"));
+        var bracketCatalog = bracketSession.Refresh(new()); bracketStore.Save(bracketCatalog);
+        var mergedCatalog = bracketCatalog.Copy();
+        int importedCount = ListSourceService.Merge(mergedCatalog, ListSourceService.Read(new ListSource { Path = bracketSource, Platform = "Авто" }));
+        bracketCatalog = bracketSession.SaveChanges(bracketCatalog, mergedCatalog, bracketStore);
+        var reread = V8iImporter.Read(bracketPersonal);
+        string exported = Path.Combine(bracketDir, "exported.v8i"); V8iImporter.Export(bracketCatalog, exported);
+        var exportedRead = V8iImporter.Read(exported);
+        bool newlineRejected = false;
+        try { var badDoc = V8iDocument.Parse(File.ReadAllBytes(bracketPersonal)); var badRecs = badDoc.Records; badRecs["base-cc-acc"].Name = "Bad\nName"; badDoc.Render(badRecs); } catch (InvalidDataException) { newlineRejected = true; }
+        check(importedCount == 2 && reread.Groups.Single().Path == "[CC]" && reread.Entries.Any(e => e.Name == "[CC] Бухгалтерия" && e.Group == "[CC]") && reread.Entries.Any(e => e.Name == "[NBS] ЗУП ") && exportedRead.Entries.Count == 2 && newlineRejected, "Names and groups with square brackets and trailing spaces import, save to official list and export cleanly while newlines remain rejected");
     }
 }

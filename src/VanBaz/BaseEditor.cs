@@ -4,8 +4,10 @@ namespace VanBaz;
 
 public class BaseEditor : FormDialog
 {
+    private bool isCommonSource;
     public void UseCommonSource()
     {
+        isCommonSource = true;
         foreach (string key in new[] { "name", "kind", "location", "server", "reference", "url", "version", "client", "wa" }) SetEnabled(key, false);
         Field("name").ToolTip = "Имя и подключение заданы общим списком. Личная группа, избранное и параметры ВанБаз доступны для изменения.";
     }
@@ -143,11 +145,15 @@ public class BaseEditor : FormDialog
     }
     private bool Save()
     {
-        string name = Value("name"), location = Value("location"), version = PlatformSelector.Normalize(Value("version")), exe = Value("exe").Trim('"');
-        if (name.Length == 0 || name.IndexOfAny(new[] { '\r', '\n', ']' }) >= 0) return SetError("Укажите корректное наименование.");
-        string kind = Value("kind") switch { "На сервере 1С" => "Server", "Веб-публикация" => "Web", _ => "File" };
-        if (kind == "Server") location = Value("server") + "/" + Value("reference");
-        if (kind == "Web") location = Value("url");
+        string name = isCommonSource ? Result.Name : Value("name"), location = Value("location"), version = isCommonSource ? Result.Version : PlatformSelector.Normalize(Value("version")), exe = Value("exe").Trim('"');
+        if (!V8iImporter.IsValidName(name)) return SetError("Укажите корректное наименование.");
+        string kind = isCommonSource ? Result.Kind : Value("kind") switch { "На сервере 1С" => "Server", "Веб-публикация" => "Web", _ => "File" };
+        if (isCommonSource) location = Result.Location;
+        else
+        {
+            if (kind == "Server") location = Value("server") + "/" + Value("reference");
+            if (kind == "Web") location = Value("url");
+        }
         if (location.Length == 0 || location.IndexOfAny(new[] { '\r', '\n', '\0' }) >= 0) return SetError("Укажите адрес базы.");
         if (version == "7.7" && !enableLegacy77) return SetError("Включите поддержку 1С 7.7 в настройках программы → Окно и запуск.");
         if (version == "7.7" && (kind != "File" || exe.Length == 0)) return SetError("Для 7.7 укажите каталог базы и установленный 1cv7*.exe.");
@@ -169,8 +175,8 @@ public class BaseEditor : FormDialog
         if (Value("updateurl").Length > 0) ConfigurationService.Https(Value("updateurl"));
         Result.ConfigurationName = Value("configname"); Result.UpdateInfoUrl = Value("updateurl");
         Result.ConfigurationId = configurations.FirstOrDefault(c => c.Name + " [" + c.Id + "]" == Value("configsource"))?.Id ?? "";
-        Result.Favorite = Flag("favorite"); Result.Client = Value("client"); Result.Architecture = Value("arch"); Result.ExtraArguments = Value("args"); Result.ExternalProcessor = Value("epf");
-        Result.WindowsAuthentication = Value("wa"); Result.EnterpriseLogin = Flag("entlogin"); Result.DesignerLogin = Flag("cfglogin");
+        Result.Favorite = Flag("favorite"); Result.Client = isCommonSource ? Result.Client : Value("client"); Result.Architecture = Value("arch"); Result.ExtraArguments = Value("args"); Result.ExternalProcessor = Value("epf");
+        Result.WindowsAuthentication = isCommonSource ? Result.WindowsAuthentication : Value("wa"); Result.EnterpriseLogin = Flag("entlogin"); Result.DesignerLogin = Flag("cfglogin");
         if (kind == "Web" && Value("webproxy") == "Указать" && (Value("webproxyserver").Length == 0 || !int.TryParse(Value("webproxyport"), out int proxyPort) || proxyPort is < 1 or > 65535)) return SetError("Укажите сервер прокси и порт от 1 до 65535.");
         Result.WebOptions = new() { Speed = Value("webspeed"), Authentication = Value("webauth"), User = Value("webuser"), Proxy = Value("webproxy"), ProxyServer = Value("webproxyserver"), ProxyPort = int.TryParse(Value("webproxyport"), out int port) ? port : 8080, ProxyUser = Value("webproxyuser") };
         Result.UserName = Value("entuser"); Result.DesignerUser = Value("cfguser");
