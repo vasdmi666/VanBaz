@@ -108,4 +108,32 @@ cd VanBaz
 
 Архив и файл SHA-256 появятся в `packages`. В ZIP входят программа и инструкция со ссылкой на .NET Desktop Runtime 8. Пользовательские данные и учебные примеры в архив не попадают. Скрипт `package.ps1` собирает пакет для канала обновлений.
 
+### Сборка для Windows в Docker (Linux / macOS)
+
+Windows-версию (`VanBaz.exe`) можно собрать без установки .NET SDK локально — внутри официального контейнера `mcr.microsoft.com/dotnet/sdk:8.0`. Поскольку `NuGet.Config` в репозитории отключает внешние источники, для кросс-компиляции WPF (`net8.0-windows`) передаются `-p:EnableWindowsTargeting=true` и `-p:RestoreSources=https://api.nuget.org/v3/index.json`.
+
+Обычная портативная сборка (требует .NET Desktop Runtime 8 x64 на Windows):
+
+```bash
+mkdir -p packages/win-x64-portable
+docker run --rm \
+  -v "$(pwd)":/src:ro \
+  -v "$(pwd)/packages/win-x64-portable":/out \
+  mcr.microsoft.com/dotnet/sdk:8.0 \
+  bash -c "cp -r /src /tmp/work && cd /tmp/work && dotnet publish src/VanBaz/VanBaz.csproj -c Release -r win-x64 --self-contained false -p:EnableWindowsTargeting=true -p:RestoreSources=https://api.nuget.org/v3/index.json -p:DebugType=None -p:DebugSymbols=false -p:PathMap=/tmp/work=/_/VanBaz -o /out --nologo && chown $(id -u):$(id -g) /out/*"
+```
+
+Автономная сборка (не требует установленного .NET 8 на Windows, размер больше):
+
+```bash
+mkdir -p packages/win-x64-self-contained
+docker run --rm \
+  -v "$(pwd)":/src:ro \
+  -v "$(pwd)/packages/win-x64-self-contained":/out \
+  mcr.microsoft.com/dotnet/sdk:8.0 \
+  bash -c "cp -r /src /tmp/work && cd /tmp/work && dotnet publish src/VanBaz/VanBaz.csproj -c Release -r win-x64 --self-contained true -p:EnableWindowsTargeting=true -p:RestoreSources=https://api.nuget.org/v3/index.json -p:DebugType=None -p:DebugSymbols=false -p:PathMap=/tmp/work=/_/VanBaz -o /out --nologo && chown -R $(id -u):$(id -g) /out/*"
+```
+
+Готовые файлы появятся в `packages/` (каталог добавлен в `.gitignore`).
+
 Сайт документации собирается Zensical. Исходные страницы находятся в `website/docs`; команды сборки и публикации описаны в [CONTRIBUTING.md](CONTRIBUTING.md).
