@@ -50,8 +50,8 @@ public static class InfobaseConnection
     public static Dictionary<string, string> For(BaseEntry b)
     {
         var fields = new Dictionary<string,string>(b.V8iFields, StringComparer.OrdinalIgnoreCase);
-        var parts = Parse(fields.GetValueOrDefault("Connect", ""));
-        foreach (string key in new[] { "File", "Srvr", "Ref", "ws" }) parts.Remove(key);
+        var parsed = Parse(fields.GetValueOrDefault("Connect", ""));
+        var parts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (b.Kind == "File") parts["File"] = b.Location;
         else if (b.Kind == "Web") parts["ws"] = b.Location;
         else if (b.Kind == "Server")
@@ -61,6 +61,9 @@ public static class InfobaseConnection
             parts["Srvr"] = b.Location[..slash]; parts["Ref"] = b.Location[(slash + 1)..];
         }
         else throw new InvalidDataException("Неизвестный тип подключения.");
+        foreach (var pair in parsed)
+            if (!new[] { "File", "Srvr", "Ref", "ws" }.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
+                parts[pair.Key] = pair.Value;
         // Validate values just added from editable fields as well.
         return Parse(Format(parts));
     }
