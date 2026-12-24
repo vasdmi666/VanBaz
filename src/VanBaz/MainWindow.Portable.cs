@@ -30,7 +30,7 @@ public static class PortableCopy
             new CatalogStore(Path.Combine(target,"Data")).Save(copy);
         }
         string runtime = PortableDistribution.IncludesRuntime(application) ? ".NET уже включён в сборку." : "Требуется .NET Desktop Runtime 8 для Windows x64: https://dotnet.microsoft.com/ru-ru/download/dotnet/8.0";
-        File.WriteAllText(Path.Combine(target,"О запуске.txt"), "ВанБаз " + typeof(App).Assembly.GetName().Version?.ToString(3) + "\r\nЗапуск: VanBaz.exe\r\n" + runtime + "\r\nКаталог Data хранится рядом с приложением. Подключения к информационным базам не копируют сами базы.\r\nПароли защищены Windows и доступны только исходной учётной записи.\r\nПри запуске читаются штатные списки текущего пользователя. Локальные записи перенесённого каталога сохраняются; проверяйте пути на другом компьютере.\r\n", new UTF8Encoding(false));
+        File.WriteAllText(Path.Combine(target,"О запуске.txt"), "ВанБаз " + AppBrand.VersionText + "\r\nЗапуск: VanBaz.exe\r\n" + runtime + "\r\nКаталог Data хранится рядом с приложением. Подключения к информационным базам не копируют сами базы.\r\nПароли защищены Windows и доступны только исходной учётной записи.\r\nПри запуске читаются штатные списки текущего пользователя. Локальные записи перенесённого каталога сохраняются; проверяйте пути на другом компьютере.\r\n", new UTF8Encoding(false));
     }
 }
 public sealed record PortableDrive(string Root, string Kind, string Label, long? FreeBytes, bool Ready)

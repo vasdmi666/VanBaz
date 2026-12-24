@@ -20,7 +20,7 @@ public partial class MainWindow
         f.Note("Закройте сеансы базы и проверьте допустимый исходный релиз. Обновление конфигурации БД может менять структуру и данные. При ошибке автоматический откат не выполняется; журнал сохраняется.");
         f.Check("confirm", "Резервная копия создана отдельно; подтверждаю обновление базы: " + entry.Name, false);
         f.SetAcceptText("Обновить");
-        f.Validate = () => { if (!f.Flag("confirm")) return f.SetError("Подтвердите выбранную базу."); LaunchService.BuildUpdate(entry, f.Value("file"), f.Value("merge"), f.Flag("database"), "preview.log", platforms, platformInventory.Starter); return true; };
+        f.Validate = () => { if (!f.Flag("confirm")) return f.SetError("Подтвердите выбранную базу."); LaunchService.BuildUpdate(LaunchService.ApplyDefaultCredentials(entry.Copy(), catalog.Settings), f.Value("file"), f.Value("merge"), f.Flag("database"), "preview.log", platforms, platformInventory.Starter); return true; };
         if (f.ShowDialog() != true || isolatedSession) return;
         if (!operations.Add(entry.Id)) { MessageBox.Show("Операция с базой уже выполняется."); return; }
         string logs = Path.Combine(store.Folder, "Logs"); string log = Path.Combine(logs, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-update.log");
@@ -28,7 +28,7 @@ public partial class MainWindow
         {
             Directory.CreateDirectory(logs);
             StatusText.Text = "Обновление конфигурации: " + entry.Name;
-            using var process = LaunchService.Start(LaunchService.BuildUpdate(entry, f.Value("file"), f.Value("merge"), f.Flag("database"), log, platforms, platformInventory.Starter));
+            using var process = LaunchService.Start(LaunchService.BuildUpdate(LaunchService.ApplyDefaultCredentials(entry.Copy(), catalog.Settings), f.Value("file"), f.Value("merge"), f.Flag("database"), log, platforms, platformInventory.Starter));
             await process.WaitForExitAsync();
             string result = process.ExitCode == 0 ? "Платформа завершила обновление с кодом 0." : "Обновление требует проверки. Код платформы: " + process.ExitCode + ". Автоматический откат не выполнялся.";
             StatusText.Text = result;

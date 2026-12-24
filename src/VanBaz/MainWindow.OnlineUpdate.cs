@@ -22,7 +22,7 @@ public partial class MainWindow
         var root = new DockPanel { Margin = new(12) }; w.Content = root;
         var buttons = new WrapPanel { Margin = new(0, 10, 0, 0) }; DockPanel.SetDock(buttons, Dock.Bottom); root.Children.Add(buttons);
         var panel = new StackPanel(); root.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
-        panel.Children.Add(new TextBlock { Text = "Текущая версия: " + typeof(App).Assembly.GetName().Version?.ToString(3), Margin = new(0, 0, 0, 12) });
+        panel.Children.Add(new TextBlock { Text = "Текущая версия: " + AppBrand.VersionText, Margin = new(0, 0, 0, 12) });
         panel.Children.Add(new TextBlock { Text = "HTTPS-адрес канала обновлений (JSON)" });
         var address = new TextBox { Name = "AppUpdateAddress", Text = catalog.Settings.AppUpdateUrl, Margin = new(0, 4, 0, 8) }; panel.Children.Add(address);
         var auto = new CheckBox { Content = "Проверять при запуске (без автоматической установки)", IsChecked = catalog.Settings.CheckAppUpdates, Margin = new(0, 0, 0, 8) }; panel.Children.Add(auto);

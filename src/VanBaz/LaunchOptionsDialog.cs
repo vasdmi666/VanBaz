@@ -11,7 +11,7 @@ public sealed class LaunchOptionsDialog : FormDialog
     private readonly BaseEntry entry;
     private readonly List<PlatformInfo> platforms;
     public bool SaveProfile => Flag("save");
-    public LaunchOptionsDialog(BaseEntry entry, LaunchProfile profile, IEnumerable<PlatformInfo> platforms, bool editing = false, ParameterExamples? examples = null, StarterConfiguration? starter = null) : base("Профиль запуска · " + entry.Name, 850, 640)
+    public LaunchOptionsDialog(BaseEntry entry, LaunchProfile profile, IEnumerable<PlatformInfo> platforms, bool editing = false, ParameterExamples? examples = null, StarterConfiguration? starter = null, Preferences? defaults = null) : base("Профиль запуска · " + entry.Name, 850, 640)
     {
         this.entry = entry; original = profile; this.platforms = platforms.ToList();
         Section("Запуск");
@@ -46,7 +46,7 @@ public sealed class LaunchOptionsDialog : FormDialog
         foreach (var key in new[] { "repo", "repoPath", "repoUser", "repoPassword" }) SetEnabled(key, profile.Designer && entry.Version != "7.7");
         Section("Проверка"); Note("Пароли и код разрешения из полей формы хранятся через защиту текущего пользователя Windows. Секреты скрыты в предпросмотре. Основная запись базы не изменяется.");
         ActionButton("Ограничения режимов и версий…", () => ShowText(this, "Совместимость запуска", LaunchCapabilities.Help));
-        System.Diagnostics.ProcessStartInfo Preview(LaunchProfile p) => LaunchService.Build(p.Apply(entry), p.Designer, p.Client, this.platforms, requireInstalled: false, starter: starter);
+        System.Diagnostics.ProcessStartInfo Preview(LaunchProfile p) => LaunchService.Build(LaunchService.ApplyDefaultCredentials(p.Apply(entry), defaults), p.Designer, p.Client, this.platforms, requireInstalled: false, starter: starter);
         ActionButton("Показать команду запуска…", () => ShowText(this, "Команда запуска", LaunchService.Preview(Preview(Read())) + "\n\nПредварительная команда по выбранным параметрам и последнему поиску платформ. UnresolvedPlatform означает, что подходящий клиент пока не найден. Перед запуском EXE проверяется повторно."));
         Validate = () =>
         {

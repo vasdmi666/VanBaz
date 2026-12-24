@@ -19,7 +19,7 @@ public sealed partial class MainWindow
         if (State.Catalog.Settings.ConnectionMode == "/IBName") (State.Official ?? throw new IOException("Штатный список не подключён.")).ValidateLaunchName(entry);
         string mode = designer ? "Конфигуратор" : "Предприятие";
         if (State.Catalog.Settings.MonitorRepeatedLaunch && LaunchBehavior.Running(State.Catalog.History, entry.Id, mode) != null && !await Dialog.Confirm(owner ?? this, "Повторный запуск", "Через ВанБаз уже открыт процесс этой базы в режиме «" + mode + "». Открыть ещё один?")) return;
-        var plan = LaunchService.Build(entry, designer, client, State.Platforms, connectionMode: State.Catalog.Settings.ConnectionMode, starter: State.Starter);
+        var plan = LaunchService.Build(LaunchService.ApplyDefaultCredentials(entry.Copy(), State.Catalog.Settings), designer, client, State.Platforms, connectionMode: State.Catalog.Settings.ConnectionMode, starter: State.Starter);
         using var process = LaunchService.Start(plan); DateTime? started = null; try { started = process.StartTime; } catch (InvalidOperationException) { }
         State.Change(c => { var b = c.Bases.FirstOrDefault(b => b.Id == entry.Id); if (b != null) b.LastLaunch = DateTime.Now; c.History.Insert(0, new() { BaseId = entry.Id, Name = entry.Name, Mode = mode, Time = DateTime.Now, ProcessId = process.Id, ProcessStarted = started }); c.History = c.History.Take(200).ToList(); });
         Refresh(entry.Id); status.Text = "Запущено: " + entry.Name + " · " + mode;

@@ -114,5 +114,20 @@ internal static class V13Smoke
         var cleaned = dupSession.CleanPersonalDuplicates(dupCat, addStore);
         var afterClean = V8iImporter.Read(commonPersonal);
         check(cleaned.Removed == 1 && cleaned.MarkedExternal == 1 && dupSession.PersonalDuplicates == 0 && afterClean.Groups.Count == 0 && afterClean.Entries.Any(e => e.Id == "own-1") && afterClean.Entries.Single(e => e.Id == "sb-1").V8iFields.GetValueOrDefault("External") == "1" && afterClean.Entries.Single(e => e.Id == "sb-1").Group == "MyCustom", "Duplicate cleanup removes unchanged copies and marks moved entries External=1 while preserving personal bases");
+        // def.usr last-user lookup & default global credentials fallback.
+        string profileRoot = Path.Combine(root, "profile-defusr");
+        var probeBase = new BaseEntry { Id = Guid.NewGuid().ToString(), Name = "DefUsrBase", Kind = "Server", Location = "srv/db", Version = "8.3" };
+        string baseProfile = Path.Combine(profileRoot, "1C", "1cv8", probeBase.Id);
+        Directory.CreateDirectory(baseProfile);
+        File.WriteAllText(Path.Combine(baseProfile, "def.usr"), "{\"Иванов \"\"Иван\"\"\"}", new UTF8Encoding(true));
+        check(BaseProfileDirectories.ReadLastUser(probeBase, profileRoot) == "Иванов \"Иван\"" && BaseProfileDirectories.ParseDefUsr("{\"Петров\"}") == "Петров" && BaseProfileDirectories.ParseDefUsr("{}") == null, "def.usr parses 1C serialized last-used username including escaped quotes");
+        var defPrefs = new Preferences { DefaultUserName = "GlobalAdmin", DefaultUserSecret = SecretStore.Protect("global-pass") };
+        var fallbackBase = LaunchService.ApplyDefaultCredentials(new BaseEntry { Name = "Fallback", Kind = "Server", Location = "srv/db", Version = "8.3" }, defPrefs);
+        var overrideBase = LaunchService.ApplyDefaultCredentials(new BaseEntry { Name = "Override", Kind = "Server", Location = "srv/db", Version = "8.3", UserName = "LocalUser", EnterpriseSecret = "", DesignerLogin = false }, defPrefs);
+        var entPlan = LaunchService.Build(fallbackBase, false, "Авто", Array.Empty<PlatformInfo>(), requireInstalled: false);
+        var desPlan = LaunchService.Build(fallbackBase, true, "Авто", Array.Empty<PlatformInfo>(), requireInstalled: false);
+        var ovEntPlan = LaunchService.Build(overrideBase, false, "Авто", Array.Empty<PlatformInfo>(), requireInstalled: false);
+        var ovDesPlan = LaunchService.Build(overrideBase, true, "Авто", Array.Empty<PlatformInfo>(), requireInstalled: false);
+        check(entPlan.ArgumentList.Contains("GlobalAdmin") && entPlan.ArgumentList.Contains("global-pass") && desPlan.ArgumentList.Contains("GlobalAdmin") && desPlan.ArgumentList.Contains("global-pass") && ovEntPlan.ArgumentList.Contains("LocalUser") && !ovEntPlan.ArgumentList.Contains("global-pass") && !ovDesPlan.ArgumentList.Contains("GlobalAdmin"), "Global default credentials apply when base login is empty, preserve per-base user, and respect disabled login");
     }
 }

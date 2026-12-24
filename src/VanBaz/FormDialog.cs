@@ -132,8 +132,19 @@ public class FormDialog : Window
         var row = (Grid)box.Parent; row.ColumnDefinitions.Add(new() { Width = new GridLength(33) });
         Grid.SetColumn(button, 2); row.Children.Add(button);
     }
+    public Button RowButton(string key, string text, string toolTip, Action action)
+    {
+        var input = fields[key];
+        var button = new Button { Content = text, MinHeight = 23, Margin = new(4, 0, 0, 0), Padding = new(8, 2, 8, 2), ToolTip = toolTip };
+        System.Windows.Automation.AutomationProperties.SetName(button, toolTip);
+        button.Click += (_, _) => { try { action(); } catch (Exception ex) { SetError(ex.Message); } };
+        var row = (Grid)input.Parent; row.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        Grid.SetColumn(button, row.ColumnDefinitions.Count - 1); row.Children.Add(button); return button;
+    }
     public string Value(string key) => fields[key] switch { TextBox text => text.Text.Trim(), ComboBox combo => combo.IsEditable ? combo.Text.Trim() : combo.SelectedItem as string ?? "", _ => "" };
     public void SetText(string key, string value) { if (fields[key] is TextBox box) box.Text = value; }
+    public string PasswordText(string key) => fields[key] is PasswordBox box ? box.Password : "";
+    public void SetPassword(string key, string value) { if (fields[key] is PasswordBox box) { box.Password = value; changedPasswords.Add(key); } }
     public bool Flag(string key) => fields[key] is CheckBox box && box.IsChecked == true;
     protected Control Field(string key) => fields[key];
     public void SetVisible(string key, bool visible)

@@ -78,7 +78,7 @@ public partial class App : Application
                 store.Save(prepared); catalog = prepared;
             }
             if (catalog.Migration is { } migration)
-                File.WriteAllText(Path.Combine(data, "migration-report.txt"), $"Перенос StartManager → ВанБаз {typeof(App).Assembly.GetName().Version?.ToString(3)}\n{migration.Time:dd.MM.yyyy HH:mm}\n\n{migration.Summary}\n\nТекущий каталог: {catalog.Bases.Count} баз, {catalog.Groups.Count} групп, {catalog.Commands.Count} команд. Тема: {catalog.Settings.Theme}; импортированных палитр: {catalog.Settings.Themes.Count}.");
+                File.WriteAllText(Path.Combine(data, "migration-report.txt"), $"Перенос StartManager → ВанБаз {AppBrand.VersionText}\n{migration.Time:dd.MM.yyyy HH:mm}\n\n{migration.Summary}\n\nТекущий каталог: {catalog.Bases.Count} баз, {catalog.Groups.Count} групп, {catalog.Commands.Count} команд. Тема: {catalog.Settings.Theme}; импортированных палитр: {catalog.Settings.Themes.Count}.");
             if (e.Args.Contains("--import-only")) { Shutdown(0); return; }
             ThemeService.Apply(catalog.Settings);
             var window = new MainWindow(store, catalog, options, useOfficialLists: true); MainWindow = window;

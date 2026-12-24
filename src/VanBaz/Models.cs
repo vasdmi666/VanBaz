@@ -193,6 +193,8 @@ public class Preferences
     public bool MonitorRepeatedLaunch { get; set; }
     public bool ShowLaunchBalloon { get; set; }
     public string ConnectionMode { get; set; } = "Авто";
+    public string DefaultUserName { get; set; } = "";
+    public string DefaultUserSecret { get; set; } = "";
     public bool HotkeysEnabled { get; set; }
     public string ShowHotkey { get; set; } = "Ctrl+Alt+S";
     public string TrayHotkey { get; set; } = "Ctrl+Alt+Z";

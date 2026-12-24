@@ -28,7 +28,7 @@ public sealed partial class MainWindow
     private async Task CheckBase()
     {
         RequireEdit(); var b = RequireBase(); var f = new Dialog("Тестирование · " + b.Name, 700, 410, "Начать"); f.Check("repair", "Исправлять ошибки (изменяет базу)", false); f.Check("refs", "Проверять ссылочную целостность", true); f.Check("backup", "Резервная копия создана отдельно", false); f.Note("Завершите сеансы базы. Снимки ВанБаз не содержат данные информационной базы. Автоматического отката исправлений нет."); f.Validate = () => Need(!f.Flag("repair") || f.Flag("backup"), "Подтвердите резервную копию перед исправлением.");
-        if (!await f.ShowDialog<bool>(this)) return; string log = NewLog("check"); var plan = LaunchService.BuildCheck(b, f.Flag("repair"), f.Flag("refs"), log, State.Platforms, State.Starter); if (!await Dialog.Confirm(this, "План проверки", LaunchService.Preview(plan))) return;
+        if (!await f.ShowDialog<bool>(this)) return; string log = NewLog("check"); var plan = LaunchService.BuildCheck(LaunchService.ApplyDefaultCredentials(b.Copy(), State.Catalog.Settings), f.Flag("repair"), f.Flag("refs"), log, State.Platforms, State.Starter); if (!await Dialog.Confirm(this, "План проверки", LaunchService.Preview(plan))) return;
         using var process = LaunchService.Start(plan); await process.WaitForExitAsync(); await Dialog.Info(this, "Результат проверки", "Код платформы: " + process.ExitCode + "\nЖурнал: " + log + "\n\n" + LogText(log));
     }
     private async Task CheckFile()
@@ -41,7 +41,7 @@ public sealed partial class MainWindow
     private async Task InstallConfiguration()
     {
         RequireEdit(); var b = RequireBase(); var f = new Dialog("Установить CFU / CF · " + b.Name, 760, 450, "Обновить"); f.PathField("file", "Распакованный CFU / CF"); f.PathField("merge", "XML-настройки объединения"); f.Check("database", "После объединения обновить конфигурацию БД", false); f.Check("backup", "Резервная копия базы создана отдельно", false); f.Note("Завершите сеансы и проверьте допустимый исходный релиз. Обновление конфигурации БД меняет структуру и данные. Автоматического отката нет."); f.Validate = () => Need(f.Flag("backup"), "Подтвердите резервную копию.");
-        if (!await f.ShowDialog<bool>(this)) return; string log = NewLog("update"); var plan = LaunchService.BuildUpdate(b, f.Value("file"), f.Value("merge"), f.Flag("database"), log, State.Platforms, State.Starter); if (!await Dialog.Confirm(this, "План обновления", LaunchService.Preview(plan))) return;
+        if (!await f.ShowDialog<bool>(this)) return; string log = NewLog("update"); var plan = LaunchService.BuildUpdate(LaunchService.ApplyDefaultCredentials(b.Copy(), State.Catalog.Settings), f.Value("file"), f.Value("merge"), f.Flag("database"), log, State.Platforms, State.Starter); if (!await Dialog.Confirm(this, "План обновления", LaunchService.Preview(plan))) return;
         using var process = LaunchService.Start(plan); await process.WaitForExitAsync(); await Dialog.Info(this, "Результат обновления", "Код платформы: " + process.ExitCode + "\nАвтоматический откат не выполнялся.\nЖурнал: " + log + "\n\n" + LogText(log));
     }
     private async Task CheckRelease()

@@ -112,6 +112,10 @@ public partial class MainWindow
         form.Note("Повторный запуск проверяет процессы, ранее запущенные из ВанБаз: база, режим, PID и время создания процесса. Чужие процессы не определяются по похожему заголовку.");
         form.Section("Параметры запуска");
         form.Choice("connectionmode", "Способ подключения", p.ConnectionMode, LaunchBehavior.ConnectionModes); form.Note("Запуск по /IBName требует единственного совпадающего имени в штатном списке. При дополнительных параметрах соединения используйте Авто или /IBConnectionString.");
+        form.Heading("Общий вход в базы по умолчанию");
+        form.Text("defaultuser", "Пользователь по умолчанию", p.DefaultUserName);
+        form.Password("defaultpass", "Пароль по умолчанию", p.DefaultUserSecret, false);
+        form.Note("Подставляется в Предприятие и Конфигуратор для всех баз, в свойствах которых не заполнен логин (и включён вход указанным пользователем). Пароль хранится с защитой текущей учётной записи Windows.");
         form.ActionButton("Примеры параметров 1С…", () => CreateParameterExamples().CreateDialog(form).ShowDialog());
         form.Note("Примеры можно вставить в дополнительные параметры базы или профиля запуска. Изменение примера не меняет параметры уже настроенных баз.");
         form.ActionButton("Внешние команды…", () => CreateExternalCommandsDialog(form).ShowDialog());
@@ -196,7 +200,7 @@ public partial class MainWindow
             p.ProxyMode = form.Value("proxymode"); p.ProxyUser = form.Value("proxyuser"); p.ProxySecret = form.Secret("proxypass", p.ProxySecret);
             p.ProxyUrl = form.Value("proxy"); p.ProxyWindowsCredentials = form.Flag("proxywin");
             p.AutoSnapshot = form.Flag("snapshot");
-            p.AutoSnapshotDays = int.Parse(form.Value("snapshotdays")); p.MonitorRepeatedLaunch = form.Flag("repeatlaunch"); p.ShowLaunchBalloon = form.Flag("launchballoon"); p.ConnectionMode = form.Value("connectionmode"); p.TemplateRoots = form.Value("templateroots").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            p.AutoSnapshotDays = int.Parse(form.Value("snapshotdays")); p.MonitorRepeatedLaunch = form.Flag("repeatlaunch"); p.ShowLaunchBalloon = form.Flag("launchballoon"); p.ConnectionMode = form.Value("connectionmode"); p.DefaultUserName = form.Value("defaultuser"); p.DefaultUserSecret = form.Secret("defaultpass", p.DefaultUserSecret); p.TemplateRoots = form.Value("templateroots").Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             p.HotkeysEnabled = form.Flag("hotkeys"); p.ShowHotkey = form.Value("showkey"); p.TrayHotkey = form.Value("traykey"); p.ScreenshotHotkey = form.Value("screenkey"); p.ScreenshotFolder = form.Value("screens");
             foreach (string version in new[] { "8.1", "8.2", "8.3", "8.4", "8.5" }) p.PlatformColors[version] = form.Value("color" + version);
         });

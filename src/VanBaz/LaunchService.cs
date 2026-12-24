@@ -8,6 +8,22 @@ public static class LaunchService
 {
     public static List<PlatformInfo> Discover() => PlatformCatalog.Scan().Platforms;
 
+    public static BaseEntry ApplyDefaultCredentials(BaseEntry entry, Preferences? settings)
+    {
+        if (settings == null || string.IsNullOrWhiteSpace(settings.DefaultUserName)) return entry;
+        if (entry.EnterpriseLogin && string.IsNullOrWhiteSpace(entry.UserName))
+        {
+            entry.UserName = settings.DefaultUserName;
+            entry.EnterpriseSecret = settings.DefaultUserSecret ?? "";
+        }
+        if (entry.DesignerLogin && string.IsNullOrWhiteSpace(entry.DesignerUser))
+        {
+            entry.DesignerUser = settings.DefaultUserName;
+            entry.DesignerSecret = settings.DefaultUserSecret ?? "";
+        }
+        return entry;
+    }
+
     public static ProcessStartInfo Build(BaseEntry entry, bool designer, string client, IEnumerable<PlatformInfo> platforms, bool includeExtras = true, bool requireInstalled = true, string connectionMode = "Авто", StarterConfiguration? starter = null, bool allowNewerFamily = true)
     {
         if (string.IsNullOrWhiteSpace(entry.Location)) throw new InvalidOperationException("Укажите подключение в свойствах базы.");

@@ -13,7 +13,7 @@ public partial class MainWindow
         {
             if (customize)
             {
-                var dialog = new LaunchOptionsDialog(b, profile.CopyForRun(), platforms, examples: CreateParameterExamples(), starter: platformInventory.Starter) { Owner = this };
+                var dialog = new LaunchOptionsDialog(b, profile.CopyForRun(), platforms, examples: CreateParameterExamples(), starter: platformInventory.Starter, defaults: catalog.Settings) { Owner = this };
                 if (dialog.ShowDialog() != true) return;
                 profile = dialog.Read();
                 if (dialog.SaveProfile && !Commit(() => catalog.LaunchProfiles.Add(profile))) return;
@@ -35,8 +35,8 @@ public partial class MainWindow
         var list = new ListBox(); root.Children.Add(list);
         void Refresh() { list.ItemsSource = catalog.LaunchProfiles.Where(p => p.AppliesTo(b)).ToList(); if (list.Items.Count > 0) list.SelectedIndex = 0; }
         Button Add(string text, Action action) { var button = new Button { Content = text }; button.Click += (_, _) => { try { action(); } catch (Exception ex) { Error("Профили запуска", ex); } }; footer.Children.Add(button); return button; }
-        Add("Новый…", () => { var f = new LaunchOptionsDialog(b, LaunchProfile.From(b, false, CurrentClient), platforms, true, examples: CreateParameterExamples(), starter: platformInventory.Starter) { Owner = w }; if (f.ShowDialog() == true && Commit(() => catalog.LaunchProfiles.Add(f.Read()))) Refresh(); });
-        var edit = Add("Изменить…", () => { if (list.SelectedItem is not LaunchProfile p) return; var f = new LaunchOptionsDialog(b, p, platforms, true, examples: CreateParameterExamples(), starter: platformInventory.Starter) { Owner = w }; if (f.ShowDialog() == true && Commit(() => catalog.LaunchProfiles[catalog.LaunchProfiles.FindIndex(x => x.Id == p.Id)] = f.Read())) Refresh(); });
+        Add("Новый…", () => { var f = new LaunchOptionsDialog(b, LaunchProfile.From(b, false, CurrentClient), platforms, true, examples: CreateParameterExamples(), starter: platformInventory.Starter, defaults: catalog.Settings) { Owner = w }; if (f.ShowDialog() == true && Commit(() => catalog.LaunchProfiles.Add(f.Read()))) Refresh(); });
+        var edit = Add("Изменить…", () => { if (list.SelectedItem is not LaunchProfile p) return; var f = new LaunchOptionsDialog(b, p, platforms, true, examples: CreateParameterExamples(), starter: platformInventory.Starter, defaults: catalog.Settings) { Owner = w }; if (f.ShowDialog() == true && Commit(() => catalog.LaunchProfiles[catalog.LaunchProfiles.FindIndex(x => x.Id == p.Id)] = f.Read())) Refresh(); });
         var remove = Add("Удалить…", () => { if (list.SelectedItem is LaunchProfile p && MessageBox.Show(w, "Удалить профиль «" + p.Name + "»?", "Профиль", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes && Commit(() => catalog.LaunchProfiles.Remove(p))) Refresh(); });
         var run = Add("Запустить", () => { if (list.SelectedItem is LaunchProfile p) { w.Close(); RunProfile(p); } });
         var once = Add("Изменить на один запуск…", () => { if (list.SelectedItem is LaunchProfile p) { w.Close(); RunProfile(p, customize: true); } });
@@ -50,7 +50,7 @@ public partial class MainWindow
         {
             var open = new Microsoft.Win32.OpenFileDialog { Filter = "Профиль ВанБаз|*.splaunch.json;*.json" }; if (open.ShowDialog(w) != true) return;
             var p = LaunchProfileExchange.Import(open.FileName); p.BaseId = b.Id;
-            var review = new LaunchOptionsDialog(b, p, platforms, true, examples: CreateParameterExamples(), starter: platformInventory.Starter) { Owner = w };
+            var review = new LaunchOptionsDialog(b, p, platforms, true, examples: CreateParameterExamples(), starter: platformInventory.Starter, defaults: catalog.Settings) { Owner = w };
             if (review.ShowDialog() == true && Commit(() => catalog.LaunchProfiles.Add(review.Read()))) Refresh();
         });
         var close = Add("Закрыть", () => w.Close()); close.IsCancel = true; DialogBehavior.Selection(list, edit, remove, run, once, export); Refresh(); return w;

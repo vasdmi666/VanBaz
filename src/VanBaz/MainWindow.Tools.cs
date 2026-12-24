@@ -207,7 +207,7 @@ public partial class MainWindow
         {
             string folder = Path.Combine(store.Folder, "Logs"); Directory.CreateDirectory(folder);
             string log = Path.Combine(folder, "check-" + Guid.NewGuid().ToString("N") + ".log");
-            using var process = LaunchService.Start(LaunchService.BuildCheck(entry, repair, f.Flag("references"), log, platforms, platformInventory.Starter));
+            using var process = LaunchService.Start(LaunchService.BuildCheck(LaunchService.ApplyDefaultCredentials(entry.Copy(), catalog.Settings), repair, f.Flag("references"), log, platforms, platformInventory.Starter));
             StatusText.Text = "Тестирование базы: " + entry.Name; await process.WaitForExitAsync();
             FormDialog.ShowText(this, "Результат тестирования", "Код завершения платформы: " + process.ExitCode + ". Подробный результат — в журнале.\n" + log + "\n\n" + (File.Exists(log) ? V8iImporter.ReadText(log) : "Платформа не создала журнал."));
         }

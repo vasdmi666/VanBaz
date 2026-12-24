@@ -190,7 +190,7 @@ public partial class MainWindow
         try
         {
             StatusText.Text = "Чтение метаданных: " + b.Name;
-            var result = await PlatformBridge.Execute(b, "metadata", f.Value("arch"));
+            var result = await PlatformBridge.Execute(LaunchService.ApplyDefaultCredentials(b.Copy(), catalog.Settings), "metadata", f.Value("arch"));
             if (!Version.TryParse(result.Version, out _)) throw new IOException("Платформа не вернула корректный номер версии.");
             return result;
         }
@@ -201,7 +201,7 @@ public partial class MainWindow
     {
         if (!Enabled("lock") || Selected is not { } b) return;
         var dialog = new FormDialog("Блокировка входа · " + b.Name, 690, 540) { Owner = this };
-        dialog.Section("Блокировка"); dialog.Element(new SessionLockPanel(b.Copy(), !isolatedSession));
+        dialog.Section("Блокировка"); dialog.Element(new SessionLockPanel(LaunchService.ApplyDefaultCredentials(b.Copy(), catalog.Settings), !isolatedSession));
         dialog.SetAcceptText("Закрыть"); dialog.ShowDialog();
     }
 }

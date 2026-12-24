@@ -236,6 +236,7 @@ public partial class MainWindow : Window
         {
             var launch = (temporary ?? b).Copy();
             if (clearLogin) { launch.EnterpriseLogin = launch.DesignerLogin = false; launch.EnterpriseSecret = launch.DesignerSecret = ""; launch.WindowsAuthentication = "Нет"; }
+            LaunchService.ApplyDefaultCredentials(launch, catalog.Settings);
             if (administrator) launch.RunAsAdmin = true;
             string client = clientOverride ?? CurrentClient;
             // A shortcut can arrive before asynchronous startup discovery finishes.
@@ -335,7 +336,7 @@ public partial class MainWindow : Window
     }
     private void Expand_Click(object sender, RoutedEventArgs e) { collapsed.Clear(); BuildRows(); }
     private void Collapse_Click(object sender, RoutedEventArgs e) { foreach (var row in ((IEnumerable<ListRow>)BasesGrid.ItemsSource).Where(r => r.IsGroup)) collapsed.Add(row.GroupKey); BuildRows(); }
-    private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show("ВанБаз " + typeof(App).Assembly.GetName().Version?.ToString(3) + "\nМенеджер информационных баз 1С.\n\nЗапуск баз, штатные списки 1С, группы, избранное, профили запуска, кэш, ярлыки, горячие клавиши и оформление.\n\nКаталог: " + store.Folder, "О ВанБаз", MessageBoxButton.OK, MessageBoxImage.Information);
+    private void About_Click(object sender, RoutedEventArgs e) => MessageBox.Show("ВанБаз " + AppBrand.VersionText + "\nМенеджер информационных баз 1С.\n\nЗапуск баз, штатные списки 1С, группы, избранное, профили запуска, кэш, ярлыки, горячие клавиши и оформление.\n\nКаталог: " + store.Folder, "О ВанБаз", MessageBoxButton.OK, MessageBoxImage.Information);
     private void Exit_Click(object sender, RoutedEventArgs e) { exitRequested = true; Close(); }
     private void Search_Changed(object sender, TextChangedEventArgs e) => BuildRows();
     private void Filter_Changed(object sender, SelectionChangedEventArgs e) => BuildRows();

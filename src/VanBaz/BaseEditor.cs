@@ -84,14 +84,40 @@ public class BaseEditor : FormDialog
         ((System.Windows.Controls.ComboBox)Field("kind")).SelectionChanged += (_, _) => ConnectionState(); ConnectionState();
         Section("3. Аутентификация");
         Choice("wa", "Вход Windows", entry.WindowsAuthentication, new[] { "Авто", "Да", "Нет" });
+        void FillLastUser(string targetKey)
+        {
+            var probe = Result.Copy();
+            probe.Version = PlatformSelector.Normalize(Value("version"));
+            probe.Kind = isCommonSource ? Result.Kind : Value("kind") switch { "На сервере 1С" => "Server", "Веб-публикация" => "Web", _ => "File" };
+            string? lastUser = BaseProfileDirectories.ReadLastUser(probe);
+            if (lastUser == null)
+            {
+                SetError("Не найден последний пользователь в профиле 1С (def.usr). База ещё не открывалась на этом ПК или платформа 8.3.26+ не создаёт def.usr.");
+                return;
+            }
+            SetText(targetKey, lastUser);
+            SetError("");
+        }
         Heading("1С:Предприятие");
         Check("entlogin", "Использовать указанного пользователя", entry.EnterpriseLogin);
         Text("entuser", "Пользователь", entry.UserName);
+        var entLastUser = RowButton("entuser", "Из 1С", "Подставить имя последнего пользователя, с которым заходили в базу (def.usr)", () => FillLastUser("entuser"));
         Password("entpass", "Пароль", entry.EnterpriseSecret, entry.EnterprisePasswordMissing);
         Heading("Конфигуратор");
+        ActionButton("Скопировать логин и пароль из Предприятия", () =>
+        {
+            string entUser = Value("entuser"), entPass = PasswordText("entpass");
+            if (entUser.Length == 0 && entPass.Length == 0) { SetError("В разделе «1С:Предприятие» не указаны логин и пароль."); return; }
+            SetChecked("cfglogin", true);
+            SetText("cfguser", entUser);
+            SetPassword("cfgpass", entPass);
+            SetError("");
+        });
         Check("cfglogin", "Использовать указанного пользователя", entry.DesignerLogin);
         Text("cfguser", "Пользователь", entry.DesignerUser);
+        var cfgLastUser = RowButton("cfguser", "Из 1С", "Подставить имя последнего пользователя, с которым заходили в базу (def.usr)", () => FillLastUser("cfguser"));
         Password("cfgpass", "Пароль", entry.DesignerSecret, entry.DesignerPasswordMissing);
+        Note("Если поле «Пользователь» оставить пустым, при запуске подставится общий логин и пароль из настроек ВанБаз (если заданы).");
         Heading("Хранилище конфигурации");
         Check("repositoryuse", "Подключать хранилище в Конфигураторе", entry.UseRepository);
         Text("repository", "Адрес хранилища", entry.Repository);
@@ -118,6 +144,8 @@ public class BaseEditor : FormDialog
         void MetadataAvailability()
         {
             bool legacy = Value("version") == "7.7";
+            bool supportsDefUsr = !legacy && Value("kind") != "Веб-публикация";
+            entLastUser.Visibility = cfgLastUser.Visibility = supportsDefUsr ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             detect.IsEnabled = metadataReader != null && Value("kind") != "Веб-публикация" && !legacy; detect.Visibility = legacy ? System.Windows.Visibility.Collapsed : System.Windows.Visibility.Visible;
             foreach (string field in new[] { "configversion", "configname", "configsource", "updateurl", "client", "arch", "epf", "wa", "repositoryuse", "repository", "repouser", "repopass" }) SetVisible(field, !legacy);
             SetSectionVisible("5. Блокировка", !legacy); SetEnabled("kind", !legacy);
