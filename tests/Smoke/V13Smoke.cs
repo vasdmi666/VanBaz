@@ -91,5 +91,28 @@ internal static class V13Smoke
         bool newlineRejected = false;
         try { var badDoc = V8iDocument.Parse(File.ReadAllBytes(bracketPersonal)); var badRecs = badDoc.Records; badRecs["base-cc-acc"].Name = "Bad\nName"; badDoc.Render(badRecs); } catch (InvalidDataException) { newlineRejected = true; }
         check(importedCount == 2 && reread.Groups.Single().Path == "[CC]" && reread.Entries.Any(e => e.Name == "[CC] Бухгалтерия" && e.Group == "[CC]") && reread.Entries.Any(e => e.Name == "[NBS] ЗУП ") && exportedRead.Entries.Count == 2 && CatalogReconciler.Prepare(bracketCatalog, exported, allowSourceWrite: true).Rows.Count == 0 && newlineRejected, "Names and groups with square brackets and trailing spaces import, save to official list and export cleanly while newlines remain rejected");
+        string commonDir = Path.Combine(root, "common-additional"); Directory.CreateDirectory(commonDir);
+        string commonPersonal = Path.Combine(commonDir, "ibases.v8i"), commonList = Path.Combine(commonDir, "Default.v8i");
+        string localCfg = Path.Combine(commonDir, "1cestart.cfg"), sharedCfg = Path.Combine(commonDir, "1cescmn.cfg");
+        File.WriteAllText(commonList, "[SharedGroup]\nID=sg-1\nFolder=/\nOrderInTree=256\nExternal=1\n[[CC] SharedBase]\nID=sb-1\nConnect=Srvr=\"10.10.11.4\";Ref=\"prod_cc\";\nFolder=/SharedGroup\nOrderInTree=512\nExternal=1\nVersion=8.3\n", new UTF8Encoding(true));
+        File.WriteAllText(commonPersonal, "[MyOwn]\nID=own-1\nConnect=File=\"D:\\Own\";\nFolder=/\nOrderInTree=100\nVersion=8.3\n", new UTF8Encoding(true));
+        byte[] untouchedPersonal = File.ReadAllBytes(commonPersonal);
+        var addSession = OfficialListSession.Load(commonPersonal, Array.Empty<string>(), new[] { new ListSource { Path = commonList, Platform = "8.2", Enabled = true } });
+        var addStore = new CatalogStore(Path.Combine(commonDir, "data"));
+        var addCat = addSession.Refresh(new()); addStore.Save(addCat);
+        check(File.ReadAllBytes(commonPersonal).SequenceEqual(untouchedPersonal) && addSession.IsCommon("sb-1") && addSession.PersonalDuplicates == 0 && addCat.Bases.Single(b => b.Id == "sb-1").Version == "8.2" && !addCat.Bases.Single(b => b.Id == "sb-1").ListSources.Contains(commonPersonal, StringComparer.OrdinalIgnoreCase), "Additional common list loads with version override without copying entries into user ibases.v8i");
+        // CommonCfgLocation indirection through 1cescmn.cfg discovers CommonInfoBases automatically.
+        File.WriteAllText(sharedCfg, "CommonInfoBases=\"" + commonList + "\"\n");
+        File.WriteAllText(localCfg, "CommonCfgLocation=\"" + sharedCfg + "\"\n");
+        var cfgSession = OfficialListSession.Load(commonPersonal, new[] { localCfg });
+        check(cfgSession.IsCommon("sb-1") && cfgSession.Sources.Contains(commonList, StringComparer.OrdinalIgnoreCase), "CommonCfgLocation discovers CommonInfoBases from shared 1cescmn.cfg");
+        // Existing non-External duplicates in user ibases.v8i are detected and cleaned safely.
+        File.AppendAllText(commonPersonal, "\n[SharedGroup]\nID=sg-1\nFolder=/\nOrderInTree=256\n\n[[CC] SharedBase]\nID=sb-1\nConnect=Srvr=\"10.10.11.4\";Ref=\"prod_cc\";\nFolder=/MyCustom\nOrderInTree=512\nVersion=8.3\n", new UTF8Encoding(false));
+        var dupSession = OfficialListSession.Load(commonPersonal, new[] { localCfg });
+        var dupCat = dupSession.Refresh(addCat);
+        check(dupSession.PersonalDuplicates == 2, "Non-External copies of common records in ibases.v8i are detected as duplicates");
+        var cleaned = dupSession.CleanPersonalDuplicates(dupCat, addStore);
+        var afterClean = V8iImporter.Read(commonPersonal);
+        check(cleaned.Removed == 1 && cleaned.MarkedExternal == 1 && dupSession.PersonalDuplicates == 0 && afterClean.Groups.Count == 0 && afterClean.Entries.Any(e => e.Id == "own-1") && afterClean.Entries.Single(e => e.Id == "sb-1").V8iFields.GetValueOrDefault("External") == "1" && afterClean.Entries.Single(e => e.Id == "sb-1").Group == "MyCustom", "Duplicate cleanup removes unchanged copies and marks moved entries External=1 while preserving personal bases");
     }
 }

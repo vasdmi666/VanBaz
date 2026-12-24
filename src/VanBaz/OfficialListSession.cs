@@ -21,48 +21,83 @@ public sealed class OfficialListSession
     private static readonly string[] Placement = { "Folder", "OrderInTree", "OrderInList" };
     private readonly Dictionary<string, V8iRecord> common = new(IdComparer);
     private readonly Dictionary<string, List<string>> origins = new(IdComparer);
+    private readonly HashSet<string> personalOverlays = new(IdComparer);
     private Dictionary<string, V8iRecord> effective = new(IdComparer);
     public string UserList { get; }
     public List<string> Sources { get; } = new();
+    public int PersonalDuplicates { get; private set; }
     public string? Warning { get; private set; }
     private OfficialListSession(string userList) => UserList = Path.GetFullPath(userList);
     public static string[] ConfigurationPaths => new[] {
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "1C", "1CEStart", "1cestart.cfg"),
-        Path.Combine(RuntimePlatform.OneCProfile, "1C", "1CEStart", "1cestart.cfg") };
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "1C", "1CEStart", "1cescmn.cfg"),
+        Path.Combine(RuntimePlatform.OneCProfile, "1C", "1CEStart", "1cestart.cfg"),
+        Path.Combine(RuntimePlatform.OneCProfile, "1C", "1CEStart", "1cescmn.cfg") };
 
     // Missing configuration/user list is normal on a fresh installation. A missing
     // *referenced* corporate list is an error, never evidence that its bases were deleted.
-    public static OfficialListSession Load(string? userList = null, IEnumerable<string>? configurationPaths = null)
+    public static OfficialListSession Load(string? userList = null, IEnumerable<string>? configurationPaths = null, IEnumerable<ListSource>? additionalLists = null)
     {
         var session = new OfficialListSession(userList ?? CatalogReconciler.StandardList);
         var seen = new HashSet<string>(RuntimePlatform.PathComparer) { session.UserList };
-        foreach (var cfg in configurationPaths ?? ConfigurationPaths)
+        void AddCommonSource(string path, string? platformOverride = null)
         {
-            var bytes = ReadOptional(cfg, 1024 * 1024); if (bytes == null) continue;
-            foreach (string raw in Decode(bytes).Split('\n'))
+            if (!seen.Add(path)) return;
+            if (seen.Count > 64) throw new InvalidDataException("В настройках указано больше 63 общих списков.");
+            var document = V8iDocument.Parse(ReadOptional(path) ?? throw new FileNotFoundException("Не найден общий список: " + path));
+            session.Sources.Add(path);
+            foreach (var r in Canonical(document.Records).Values)
             {
-                string line = raw.Trim(); if (line.StartsWith(';') || line.StartsWith('#')) continue;
-                int eq = line.IndexOf('=');
-                if (eq <= 0 || !line[..eq].Trim().Equals("CommonInfoBases", StringComparison.OrdinalIgnoreCase)) continue;
-                string path = Environment.ExpandEnvironmentVariables(line[(eq + 1)..].Trim().Trim('"'));
-                if (path.Length == 0) continue;
-                if (path.Contains("://", StringComparison.Ordinal)) throw new InvalidDataException("Общий список должен быть файлом .v8i: " + cfg);
-                path = Path.GetFullPath(path, Path.GetDirectoryName(Path.GetFullPath(cfg))!);
-                if (!seen.Add(path)) continue;
-                if (seen.Count > 64) throw new InvalidDataException("В настройках указано больше 63 общих списков.");
-                var document = V8iDocument.Parse(ReadOptional(path) ?? throw new FileNotFoundException("Не найден общий список: " + path));
-                session.Sources.Add(path);
-                foreach (var r in Canonical(document.Records).Values)
-                {
-                    // Earlier corporate sources supply the connection; later lists may supply placement.
-                    var prior = session.common.Values.FirstOrDefault(p => IdComparer.Equals(p.Id, r.Id) || IdComparer.Equals(p.Name, r.Name));
-                    var merged = prior == null ? Clone(r) : WithPlacement(prior, r);
-                    session.common[merged.Id] = merged;
-                    if (!session.origins.TryGetValue(merged.Id, out var paths)) session.origins[merged.Id] = paths = new();
-                    paths.Add(path);
-                }
+                if (!r.IsGroup && !string.IsNullOrEmpty(platformOverride) && platformOverride != "Авто")
+                    r.Fields["Version"] = platformOverride;
+                // Earlier corporate sources supply the connection; later lists may supply placement.
+                var prior = session.common.Values.FirstOrDefault(p => IdComparer.Equals(p.Id, r.Id) || IdComparer.Equals(p.Name, r.Name));
+                var merged = prior == null ? Clone(r) : WithPlacement(prior, r);
+                session.common[merged.Id] = merged;
+                if (!session.origins.TryGetValue(merged.Id, out var paths)) session.origins[merged.Id] = paths = new();
+                paths.Add(path);
             }
         }
+        var localConfigs = (configurationPaths ?? ConfigurationPaths).ToArray();
+        var sharedConfigs = new List<string>();
+        var seenConfigs = new HashSet<string>(RuntimePlatform.PathComparer);
+        void ReadConfig(string cfg, bool isLocal)
+        {
+            string fullCfg = Path.GetFullPath(cfg);
+            if (!seenConfigs.Add(fullCfg)) return;
+            var bytes = ReadOptional(fullCfg, 1024 * 1024); if (bytes == null) return;
+            string cfgDir = Path.GetDirectoryName(fullCfg)!;
+            foreach (string raw in Decode(bytes).Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+            {
+                string line = raw.Trim(); if (line.StartsWith(';') || line.StartsWith('#')) continue;
+                int eq = line.IndexOf('='); if (eq <= 0) continue;
+                string key = line[..eq].Trim(), rawValue = Environment.ExpandEnvironmentVariables(line[(eq + 1)..].Trim().Trim('"'));
+                if (rawValue.Length == 0) continue;
+                if (isLocal && key.Equals("CommonCfgLocation", StringComparison.OrdinalIgnoreCase) && sharedConfigs.Count < 16)
+                {
+                    if (rawValue.Contains("://", StringComparison.Ordinal)) continue;
+                    string target = Path.GetFullPath(rawValue, cfgDir);
+                    if (target.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase)) sharedConfigs.Add(target);
+                    else if (Directory.Exists(target))
+                    {
+                        sharedConfigs.Add(Path.Combine(target, "1cescmn.cfg"));
+                        sharedConfigs.Add(Path.Combine(target, "1cestart.cfg"));
+                    }
+                    continue;
+                }
+                if (!key.Equals("CommonInfoBases", StringComparison.OrdinalIgnoreCase)) continue;
+                if (rawValue.Contains("://", StringComparison.Ordinal)) throw new InvalidDataException("Общий список должен быть файлом .v8i: " + fullCfg);
+                AddCommonSource(Path.GetFullPath(rawValue, cfgDir));
+            }
+        }
+        foreach (var cfg in localConfigs) ReadConfig(cfg, true);
+        foreach (var cfg in sharedConfigs) ReadConfig(cfg, false);
+        if (additionalLists != null)
+            foreach (var source in additionalLists.Where(s => s.Enabled))
+            {
+                ListSourceService.Validate(source);
+                AddCommonSource(Path.GetFullPath(source.Path), source.Platform);
+            }
         session.Sources.Add(session.UserList);
         session.effective = session.Combine(ReadDocument(session.UserList).Records);
         return session;
@@ -91,13 +126,21 @@ public sealed class OfficialListSession
     }
     private Dictionary<string, V8iRecord> Combine(Dictionary<string, V8iRecord> personal)
     {
+        personalOverlays.Clear();
+        int duplicates = 0;
         var result = common.ToDictionary(p => p.Key, p => Clone(p.Value), IdComparer);
         foreach (var r in Canonical(personal).Values)
         {
             var shared = common.Values.FirstOrDefault(p => IdComparer.Equals(p.Id, r.Id) || IdComparer.Equals(p.Name, r.Name));
-            if (shared != null) result[shared.Id] = WithPlacement(shared, r);
+            if (shared != null)
+            {
+                result[shared.Id] = WithPlacement(shared, r);
+                personalOverlays.Add(shared.Id);
+                if (r.Fields.GetValueOrDefault("External") != "1") duplicates++;
+            }
             else if (r.Fields.GetValueOrDefault("External") != "1") result[r.Id] = Clone(r);
         }
+        PersonalDuplicates = duplicates;
         return result;
     }
     private static Dictionary<string, V8iRecord> Canonical(Dictionary<string, V8iRecord> records)
@@ -120,7 +163,7 @@ public sealed class OfficialListSession
         {
             var parsed = V8iImporter.Parse(r.Text);
             var paths = origins.TryGetValue(r.Id, out var origin) ? origin.ToList() : new List<string> { UserList };
-            if (r.Fields.GetValueOrDefault("External") == "1" && !paths.Contains(UserList, IdComparer)) paths.Add(UserList);
+            if (personalOverlays.Contains(r.Id) && !paths.Contains(UserList, IdComparer)) paths.Add(UserList);
             if (!r.IsGroup)
             {
                 var incoming = parsed.Entries.Single();
@@ -242,6 +285,70 @@ public sealed class OfficialListSession
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
             effective = newEffective; return candidate;
+        }
+        finally { mutex.ReleaseMutex(); }
+    }
+    public (Catalog Catalog, int Removed, int MarkedExternal) CleanPersonalDuplicates(Catalog current, CatalogStore store)
+    {
+        Warning = null;
+        if (store.HasPendingRecovery()) throw new IOException("Сначала завершите восстановление списка.");
+        string mutexId = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(UserList.ToUpperInvariant())));
+        using var mutex = new Mutex(false, "Local\\VanBaz-Official-" + mutexId);
+        bool held; try { held = mutex.WaitOne(0); } catch (AbandonedMutexException) { held = true; }
+        if (!held) throw new IOException("Другой экземпляр сохраняет список 1С. Повторите действие.");
+        try
+        {
+            var bytes = ReadOptional(UserList);
+            if (bytes == null) { PersonalDuplicates = 0; return (current, 0, 0); }
+            var document = V8iDocument.Parse(bytes);
+            var personal = document.Records;
+            var canonicalPersonal = Canonical(personal);
+            int removed = 0, markedExternal = 0;
+            foreach (var entry in personal.Values.ToList())
+            {
+                if (entry.Fields.GetValueOrDefault("External") == "1") continue;
+                var shared = common.Values.FirstOrDefault(p => p.IsGroup == entry.IsGroup && (IdComparer.Equals(p.Id, entry.Id) || IdComparer.Equals(p.Name, entry.Name)));
+                if (shared == null) continue;
+                var norm = canonicalPersonal.GetValueOrDefault(entry.Id, entry);
+                bool samePlacement = string.Equals(norm.Fields.GetValueOrDefault("Folder", "/"), shared.Fields.GetValueOrDefault("Folder", "/"), StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(norm.Fields.GetValueOrDefault("OrderInTree", ""), shared.Fields.GetValueOrDefault("OrderInTree", ""), StringComparison.Ordinal);
+                personal.Remove(entry.Id);
+                if (samePlacement) removed++;
+                else
+                {
+                    var overlay = WithPlacement(shared, norm);
+                    personal[overlay.Id] = overlay;
+                    markedExternal++;
+                }
+            }
+            if (removed == 0 && markedExternal == 0) { PersonalDuplicates = 0; return (current, 0, 0); }
+            byte[] output = document.Render(personal, preserveImplicitOrdering: false);
+            var newEffective = Combine(V8iDocument.Parse(output).Records);
+            var candidate = Hydrate(current, newEffective);
+            if (File.Exists(store.FilePath)) store.Snapshot();
+            Directory.CreateDirectory(Path.GetDirectoryName(UserList)!);
+            string temp = UserList + ".vanbaz-" + Guid.NewGuid().ToString("N") + ".tmp";
+            RecoveryOperation? op = null;
+            try
+            {
+                using (var f = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { f.Write(output); f.Flush(true); }
+                using var guard = new FileStream(UserList, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+                var check = ReadOptional(UserList);
+                if (check == null || !bytes.SequenceEqual(check)) throw new IOException("Список изменился во время сохранения. Повторите действие.");
+                op = FileRecovery.Begin(Path.Combine(store.Folder, "RecoveryOperations"), "Очистка дубликатов общих баз в ibases.v8i", new Dictionary<string, byte[]?> {
+                    [UserList] = output, [store.FilePath] = JsonSerializer.SerializeToUtf8Bytes(candidate, new JsonSerializerOptions { WriteIndented = true }) });
+                File.Replace(temp, UserList, UserList + ".vanbaz-" + Guid.NewGuid().ToString("N") + ".bak");
+                store.Save(candidate, op);
+                try { FileRecovery.Complete(op); }
+                catch (Exception ex) { Warning = "Дубликаты очищены; завершите журнал восстановления: " + ex.Message; }
+            }
+            catch
+            {
+                if (op != null) { try { FileRecovery.Restore(op); } catch { } }
+                throw;
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+            effective = newEffective; return (candidate, removed, markedExternal);
         }
         finally { mutex.ReleaseMutex(); }
     }

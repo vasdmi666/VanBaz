@@ -15,9 +15,9 @@ public partial class MainWindow
         var window = new Window { Owner = SettingsOwner, Title = "Списки информационных баз по платформам", Width = 850, Height = 480, MinWidth = 680, MinHeight = 360, WindowStartupLocation = WindowStartupLocation.CenterOwner };
         DialogBehavior.FitToScreen(window);
         var root = new DockPanel { Margin = new(10) }; window.Content = root;
-        var note = new TextBlock { Text = "Это дополнительные файлы для импорта. Штатные источники 1С обнаруживаются автоматически. Новые записи импортируемых файлов будут зарегистрированы в пользовательском ibases.v8i. Авто — версия из файла; существующие ID сохраняют ваши правки.", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) }; DockPanel.SetDock(note, Dock.Top); root.Children.Add(note);
+        var note = new TextBlock { Text = "Подключённые здесь файлы .v8i читаются как общие (внешние) списки и не копируются в пользовательский ibases.v8i — дубликатов в штатном стартере 1С не возникает. Штатные источники из 1cestart.cfg / 1cescmn.cfg (включая CommonCfgLocation) обнаруживаются автоматически. Личную группу и порядок общей базы можно менять в ВанБаз (сохраняется в ibases.v8i с External=1).", TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) }; DockPanel.SetDock(note, Dock.Top); root.Children.Add(note);
         var footer = new StackPanel(); DockPanel.SetDock(footer, Dock.Bottom); root.Children.Add(footer);
-        var read = new CheckBox { Content = "Прочитать включённые списки после сохранения", IsChecked = true, Margin = new(3, 8, 0, 6) }; footer.Children.Add(read);
+        var read = new CheckBox { Content = "Обновить список баз после сохранения", IsChecked = true, Margin = new(3, 8, 0, 6) }; footer.Children.Add(read);
         var buttons = new WrapPanel(); footer.Children.Add(buttons);
         var grid = new DataGrid { AutoGenerateColumns = false, IsReadOnly = true, CanUserAddRows = false, CanUserDeleteRows = false, SelectionMode = DataGridSelectionMode.Single, SelectionUnit = DataGridSelectionUnit.FullRow, HeadersVisibility = DataGridHeadersVisibility.Column, FontSize = catalog.Settings.FontSize, RowHeight = Math.Max(catalog.Settings.RowHeight, catalog.Settings.FontSize + 6) };
         grid.Columns.Add(new DataGridCheckBoxColumn { Header = "Вкл.", Binding = new Binding("Enabled"), Width = 50 });
@@ -44,13 +44,36 @@ public partial class MainWindow
         grid.PreviewKeyDown += (_, e) => { if (e.Key == Key.Return && grid.SelectedItem is ListSource s) { Edit(s); e.Handled = true; } else if (e.Key == Key.Space && grid.SelectedItem is ListSource t) { t.Enabled = !t.Enabled; Refresh(t); e.Handled = true; } };
         DialogBehavior.Selection(grid, edit, toggle, remove);
         Refresh(); if (window.ShowDialog() != true) return;
-        if (read.IsChecked == true) ReadListSources();
+        if (read.IsChecked == true) RefreshConfiguredListSources();
+    }
+    private async void RefreshConfiguredListSources()
+    {
+        if (!AllowTools()) return;
+        if (useOfficialLists)
+        {
+            var owner = SettingsOwner;
+            await RefreshOfficialListsAsync();
+            if (officialLists is { PersonalDuplicates: > 0 })
+                try { CleanOfficialDuplicates(owner.IsLoaded && owner.IsVisible ? owner : this); } catch (Exception ex) { Error("Очистка дубликатов в ibases.v8i", ex); }
+            _ = RefreshMetadata();
+            return;
+        }
+        ReadListSources();
     }
     private async void ReadListSources()
     {
         if (!AllowTools()) return;
         var sources = ListSourceService.Sources(catalog.Settings);
         if (sources.Count == 0) { EditListSources(); return; }
+        if (useOfficialLists)
+        {
+            var owner = SettingsOwner;
+            await RefreshOfficialListsAsync();
+            if (officialLists is { PersonalDuplicates: > 0 })
+                try { CleanOfficialDuplicates(owner.IsLoaded && owner.IsVisible ? owner : this); } catch (Exception ex) { Error("Очистка дубликатов в ibases.v8i", ex); }
+            _ = RefreshMetadata();
+            return;
+        }
         sources = sources.Where(s => s.Enabled).ToList();
         if (sources.Count == 0) { StatusText.Text = "Нет включённых источников списков."; return; }
         string operation = "lists:" + Guid.NewGuid(); operations.Add(operation); StatusText.Text = "Чтение дополнительных списков…";

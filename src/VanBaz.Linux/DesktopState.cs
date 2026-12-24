@@ -37,7 +37,8 @@ public sealed class DesktopState : IDisposable
     {
         try
         {
-            var session = OfficialListSession.Load(CustomList, CustomList != null ? Array.Empty<string>() : OfficialListSession.ConfigurationPaths.Concat(ExtraConfigs));
+            var additional = ListSourceService.Sources(Catalog.Settings).Where(s => s.Enabled).ToList();
+            var session = OfficialListSession.Load(CustomList, CustomList != null ? Array.Empty<string>() : OfficialListSession.ConfigurationPaths.Concat(ExtraConfigs), additional);
             // A Windows catalogue must be imported explicitly before rebinding it to Linux sources.
             if (Catalog.OfficialLists.Source.Length > 0 && !Catalog.OfficialLists.Source.Equals(session.UserList, StringComparison.Ordinal))
                 throw new InvalidOperationException("Каталог связан с другим штатным списком. Перенесите его через «Импорт каталога ВанБаз» в отдельную папку данных Linux.");
