@@ -120,7 +120,9 @@ internal static class V13Smoke
         string baseProfile = Path.Combine(profileRoot, "1C", "1cv8", probeBase.Id);
         Directory.CreateDirectory(baseProfile);
         File.WriteAllText(Path.Combine(baseProfile, "def.usr"), "{\"Иванов \"\"Иван\"\"\"}", new UTF8Encoding(true));
-        check(BaseProfileDirectories.ReadLastUser(probeBase, profileRoot) == "Иванов \"Иван\"" && BaseProfileDirectories.ParseDefUsr("{\"Петров\"}") == "Петров" && BaseProfileDirectories.ParseDefUsr("{}") == null, "def.usr parses 1C serialized last-used username including escaped quotes");
+        File.WriteAllText(Path.Combine(baseProfile, "lognhist.reg"), "{1,0,\"\",\"\",0,1,\r\n{0,2,\r\n{\"Администратор\"},\r\n{\"Бухгалтер\"}\r\n},\"\",0,\r\n{}\r\n}", new UTF8Encoding(true));
+        var lastUsers = BaseProfileDirectories.ReadLastUsers(probeBase, profileRoot);
+        check(BaseProfileDirectories.ReadLastUser(probeBase, profileRoot) == "Администратор" && lastUsers.SequenceEqual(new[] { "Администратор", "Бухгалтер", "Иванов \"Иван\"" }) && BaseProfileDirectories.ParseDefUsr("{\"Петров\"}") == "Петров" && BaseProfileDirectories.ParseDefUsr("{}") == null, "lognhist.reg and def.usr parse recent 1C usernames with lognhist.reg taking priority");
         var defPrefs = new Preferences { DefaultUserName = "GlobalAdmin", DefaultUserSecret = SecretStore.Protect("global-pass") };
         var fallbackBase = LaunchService.ApplyDefaultCredentials(new BaseEntry { Name = "Fallback", Kind = "Server", Location = "srv/db", Version = "8.3" }, defPrefs);
         var overrideBase = LaunchService.ApplyDefaultCredentials(new BaseEntry { Name = "Override", Kind = "Server", Location = "srv/db", Version = "8.3", UserName = "LocalUser", EnterpriseSecret = "", DesignerLogin = false }, defPrefs);

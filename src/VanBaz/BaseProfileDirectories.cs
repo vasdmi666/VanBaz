@@ -60,31 +60,111 @@ public static class BaseProfileDirectories
         return line.Length == 0 ? null : line;
     }
 
-    public static string? ReadLastUser(BaseEntry entry, string? applicationData = null)
+    public static List<string> ParseLoginHistory(string content)
     {
-        if (!Supports(entry)) return null;
-        var candidates = new List<string>();
-        var primary = Resolve(entry, local: false, applicationData);
-        candidates.Add(Path.Combine(primary.Path, "def.usr"));
+        string text = content.TrimStart('\uFEFF').Trim();
+        var users = new List<string>();
+        if (text.Length == 0) return users;
+        int pos = 0;
+        void SkipSpaces() { while (pos < text.Length && char.IsWhiteSpace(text[pos])) pos++; }
+        string? ReadString()
+        {
+            if (pos >= text.Length || text[pos] != '"') return null;
+            pos++;
+            var sb = new StringBuilder();
+            while (pos < text.Length)
+            {
+                if (text[pos] == '"')
+                {
+                    if (pos + 1 < text.Length && text[pos + 1] == '"') { sb.Append('"'); pos += 2; continue; }
+                    pos++; return sb.ToString();
+                }
+                sb.Append(text[pos++]);
+            }
+            return sb.ToString();
+        }
+        var nestedUsers = new List<string>();
+        var fallbackStrings = new List<string>();
+        void ParseNode(int depth)
+        {
+            SkipSpaces();
+            if (pos >= text.Length) return;
+            if (text[pos] == '{')
+            {
+                pos++;
+                var localStrings = new List<string>();
+                int childNodes = 0;
+                while (pos < text.Length)
+                {
+                    SkipSpaces();
+                    if (pos >= text.Length) break;
+                    if (text[pos] == '}') { pos++; break; }
+                    if (text[pos] == ',') { pos++; continue; }
+                    if (text[pos] == '{') { childNodes++; ParseNode(depth + 1); }
+                    else if (text[pos] == '"')
+                    {
+                        string? s = ReadString()?.Trim();
+                        if (!string.IsNullOrEmpty(s)) { localStrings.Add(s); fallbackStrings.Add(s); }
+                    }
+                    else
+                    {
+                        while (pos < text.Length && text[pos] != ',' && text[pos] != '}') pos++;
+                    }
+                }
+                // User entries in lognhist.reg are leaf blocks like {"Администратор"} inside the history list (depth >= 2).
+                if (depth >= 2 && childNodes == 0 && localStrings.Count > 0)
+                    nestedUsers.Add(localStrings[0]);
+            }
+            else if (text[pos] == '"')
+            {
+                string? s = ReadString()?.Trim();
+                if (!string.IsNullOrEmpty(s)) fallbackStrings.Add(s);
+            }
+        }
+        ParseNode(0);
+        foreach (string u in (nestedUsers.Count > 0 ? nestedUsers : fallbackStrings))
+            if (!users.Contains(u, StringComparer.Ordinal)) users.Add(u);
+        return users;
+    }
+
+    public static List<string> ReadLastUsers(BaseEntry entry, string? applicationData = null)
+    {
+        var result = new List<string>();
+        if (!Supports(entry)) return result;
+        var dirs = new List<string> { Resolve(entry, local: false, applicationData).Path };
         string version = entry.Version ?? "";
         if (version == "8.1" || version.StartsWith("8.1.") || version == "8.2" || version.StartsWith("8.2."))
+            dirs.Add(Resolve(new BaseEntry { Id = entry.Id, Name = entry.Name, Kind = entry.Kind, Version = "8.3" }, local: false, applicationData).Path);
+        void AddUnique(string? user) { if (!string.IsNullOrWhiteSpace(user) && !result.Contains(user, StringComparer.Ordinal)) result.Add(user); }
+        foreach (string dir in dirs.Distinct(RuntimePlatform.PathComparer))
         {
-            var fallback = Resolve(new BaseEntry { Id = entry.Id, Name = entry.Name, Kind = entry.Kind, Version = "8.3" }, local: false, applicationData);
-            candidates.Add(Path.Combine(fallback.Path, "def.usr"));
-        }
-        foreach (string file in candidates.Distinct(RuntimePlatform.PathComparer))
-        {
+            string histFile = Path.Combine(dir, "lognhist.reg");
             try
             {
-                if (!File.Exists(file)) continue;
-                CacheService.EnsureOrdinaryPath(Path.GetDirectoryName(file)!);
-                var info = new FileInfo(file);
-                if (info.Length == 0 || info.Length > 64 * 1024) continue;
-                string? user = ParseDefUsr(V8iImporter.DecodeText(File.ReadAllBytes(file)));
-                if (user != null) return user;
+                if (File.Exists(histFile))
+                {
+                    CacheService.EnsureOrdinaryPath(dir);
+                    var info = new FileInfo(histFile);
+                    if (info.Length > 0 && info.Length <= 256 * 1024)
+                        foreach (string u in ParseLoginHistory(V8iImporter.DecodeText(File.ReadAllBytes(histFile)))) AddUnique(u);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
+            string defUsr = Path.Combine(dir, "def.usr");
+            try
+            {
+                if (File.Exists(defUsr))
+                {
+                    CacheService.EnsureOrdinaryPath(dir);
+                    var info = new FileInfo(defUsr);
+                    if (info.Length > 0 && info.Length <= 64 * 1024)
+                        AddUnique(ParseDefUsr(V8iImporter.DecodeText(File.ReadAllBytes(defUsr))));
+                }
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { }
         }
-        return null;
+        return result;
     }
+
+    public static string? ReadLastUser(BaseEntry entry, string? applicationData = null) => ReadLastUsers(entry, applicationData).FirstOrDefault();
 }
